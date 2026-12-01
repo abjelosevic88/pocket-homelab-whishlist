@@ -137,6 +137,7 @@ func (s *Server) Router() http.Handler {
 			r.Get("/export.json", s.handleExportJSON)
 			r.Post("/import", s.handleImportJSON)
 			r.Get(strings.TrimPrefix(core.PortablePath, "/api/v1"), portable.Handler())
+			r.Get(strings.TrimPrefix(core.RecordsPath, "/api/v1"), s.recordsRoute().Handler())
 
 			// what Pocket Search, Pocket Day and Pocket Hub ask every app (capabilities.go)
 			r.Get("/pocket/search", core.SearchHandler(s.pocketSearch))

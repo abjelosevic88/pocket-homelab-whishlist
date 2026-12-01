@@ -34,7 +34,7 @@ func moveLinks(t *testing.T) *app {
 			io.WriteString(w, `{"active":false}`)
 			return
 		}
-		scope := map[string]string{"export": core.ScopeMoveExport, "import": core.ScopeMoveImport, "read": "wishes:read"}[parts[1]]
+		scope := map[string]string{"export": core.ScopeMoveExport, "import": core.ScopeMoveImport, "read": "wishes:read", "records": core.ScopeRecords}[parts[1]]
 		email := parts[0] + "@example.com"
 		fmt.Fprintf(w, `{"active":true,"kind":"delegated","scope":%q,"audience":"wishlist","user":{"id":1,"sub":%q,"email":%q,"name":%q,"role":"member"},"app":{"id":7,"slug":"move","name":"Pocket Move"}}`, scope, email, email, parts[0])
 	}))
