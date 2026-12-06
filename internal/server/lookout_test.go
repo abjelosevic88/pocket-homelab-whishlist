@@ -125,3 +125,49 @@ func TestParsePriceText(t *testing.T) {
 		t.Fatal(p)
 	}
 }
+
+// A new wish whose page shows no price is checked right away, so a shop that
+// turns robots away goes to Lookout at once, not at the next price sweep.
+func TestNewWishWithoutPriceGoesToLookout(t *testing.T) {
+	shop := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "checking your browser", http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(shop.Close)
+	var mu sync.Mutex
+	made := 0
+	lookout := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == "POST" && r.URL.Path == "/api/v1/watches":
+			made++
+			fmt.Fprint(w, `{"id":7,"status":"new"}`)
+		case r.Method == "GET" && r.URL.Path == "/api/v1/watches/7":
+			fmt.Fprint(w, `{"id":7,"status":"ok"}`)
+		case r.Method == "GET" && r.URL.Path == "/api/v1/watches/7/snapshot":
+			fmt.Fprint(w, `{"snapshot":{"taken_at":"2026-12-06T10:00:00Z","body":"£333.00"}}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(lookout.Close)
+
+	a := newApp(t, nil)
+	a.ok(a.alice, "PUT", "/api/v1/settings", map[string]any{"lookout_mode": "direct", "lookout_url": lookout.URL, "lookout_token": "plk_test"})
+	wi := a.ok(a.alice, "POST", "/api/v1/wishes", map[string]any{"title": "CPU", "url": shop.URL + "/dp/1", "track_price": true})
+	a.s.WaitChecks()
+	got := a.ok(a.alice, "GET", fmt.Sprintf("/api/v1/wishes/%d", num(wi, "id")), nil)
+	w, _ := got["wish"].(map[string]any)
+	if w == nil {
+		w = got
+	}
+	if num(w, "lookout_watch_id") != 7 || num(w, "price") != 33300 || w["currency"] != "GBP" {
+		t.Fatalf("new wish without a price: %v", got)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if made != 1 {
+		t.Fatalf("%d watches made", made)
+	}
+}

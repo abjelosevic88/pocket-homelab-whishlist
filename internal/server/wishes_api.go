@@ -301,6 +301,7 @@ func (s *Server) handleCreateWish(w http.ResponseWriter, r *http.Request) {
 	if wi.ImageURL != "" {
 		s.fetchPhoto(ctx, uid, wi.ID, wi.ImageURL)
 	}
+	s.checkSoon(ctx, uid, wi)
 	got, err := s.ownerWish(ctx, wi.ID)
 	if err != nil {
 		s.fail(w, err, "create wish")

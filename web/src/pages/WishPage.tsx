@@ -111,7 +111,7 @@ export default function WishPage() {
                 </span>}
                 <span className="spacer" />
                 {w.url && w.lookout_watch_id && <button type="button" className="btn sm ghost" onClick={() => lookout(false)} disabled={checking} title="Stop the Lookout watch; Wishlist reads the shop page itself again">Read it here</button>}
-                {w.url && !w.lookout_watch_id && !!w.check_error && settings?.lookout_mode !== 'off' && <button type="button" className="btn sm" onClick={() => lookout(true)} disabled={checking || !lookoutReady}
+                {w.url && !w.lookout_watch_id && (!!w.check_error || !w.price) && settings?.lookout_mode !== 'off' && <button type="button" className="btn sm" onClick={() => lookout(true)} disabled={checking || !lookoutReady}
                   title={lookoutReady ? 'Pocket Lookout reads the page with a browser and Wishlist takes the price from there' : `Needs Pocket Lookout: ${settings?.lookout_detail || 'Settings → Connected apps'}`}><Icon name="eye" size={14} />Let Pocket Lookout read it</button>}
                 {w.url && <button type="button" className="btn sm" onClick={check} disabled={checking}>{checking ? <Spinner /> : <Icon name="refresh" size={14} />}Check now</button>}
                 {w.url && <button type="button" className="btn sm ghost" onClick={() => run(() => api.put(`${V1}/wishes/${w.id}`, { track_price: !w.track_price }), w.track_price ? 'No longer watched' : 'Watching the price')}>{w.track_price ? 'Stop watching' : 'Watch the price'}</button>}

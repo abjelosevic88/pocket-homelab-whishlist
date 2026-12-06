@@ -58,6 +58,7 @@ func newApp(t *testing.T, tweak func(*config.Config)) *app {
 	ctx, cancel := context.WithCancel(ctx)
 	t.Cleanup(cancel)
 	a.s = New(cfg, st, slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
+	t.Cleanup(a.s.WaitChecks)
 	if err := a.s.Bootstrap(ctx); err != nil {
 		t.Fatal(err)
 	}

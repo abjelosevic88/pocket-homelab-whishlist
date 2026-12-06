@@ -151,6 +151,34 @@ func (s *Server) lookoutTakeOver(ctx context.Context, wi *store.Wish, st store.S
 	return &id, nil
 }
 
+// checkSoon checks a new wish's price in the background when its page showed
+// none: a shop that turns robots away is then handed to Lookout (or shows its
+// error with "Let Pocket Lookout read it") now, not at the next sweep.
+func (s *Server) checkSoon(ctx context.Context, uid int64, wi *store.Wish) {
+	if wi == nil || wi.URL == "" || !wi.TrackPrice || wi.Price > 0 || wi.LookoutWatchID != nil {
+		return
+	}
+	id := wi.ID
+	ctx = context.WithoutCancel(ctx)
+	s.soon.Add(1)
+	go func() {
+		defer s.soon.Done()
+		cctx, cancel := context.WithTimeout(ctx, 4*time.Minute)
+		defer cancel()
+		w, err := s.store.GetWish(cctx, uid, id)
+		if err != nil {
+			return
+		}
+		st, _ := s.store.GetSettings(cctx, uid)
+		if _, err := s.checkOne(cctx, w, st); err != nil {
+			s.log.Warn("first price check", "wish", id, "err", err)
+		}
+	}()
+}
+
+// WaitChecks waits for the background first price checks (tests, shutdown).
+func (s *Server) WaitChecks() { s.soon.Wait() }
+
 // lookoutDrop stops a wish's Lookout watch (best effort) and forgets it.
 func (s *Server) lookoutDrop(ctx context.Context, uid int64, wi *store.Wish) {
 	if wi == nil || wi.LookoutWatchID == nil {

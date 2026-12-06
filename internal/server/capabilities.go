@@ -419,5 +419,6 @@ func (s *Server) pocketCapture(r *http.Request, in core.CaptureInput) (*core.Cap
 	if wi.ImageURL != "" {
 		go s.fetchPhoto(context.WithoutCancel(ctx), uid, wi.ID, wi.ImageURL)
 	}
+	s.checkSoon(ctx, uid, wi)
 	return &res, nil
 }

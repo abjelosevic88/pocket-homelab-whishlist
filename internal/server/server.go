@@ -27,8 +27,9 @@ var Version = "dev"
 // Server holds dependencies.
 type Server struct {
 	actionMu sync.Mutex
-	checkMu  sync.Mutex // one price sweep at a time
-	keepMu   sync.Mutex // one quick line at a time is written down (capabilities.go)
+	checkMu  sync.Mutex     // one price sweep at a time
+	soon     sync.WaitGroup // first price checks of new wishes (checkSoon)
+	keepMu   sync.Mutex     // one quick line at a time is written down (capabilities.go)
 	cfg      *config.Config
 	store    *store.Store
 	log      *slog.Logger
