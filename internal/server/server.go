@@ -55,8 +55,9 @@ type Server struct {
 }
 
 type resolvedURL struct {
-	url string
-	at  time.Time
+	url    string // app to app (may be an inside address like host.docker.internal)
+	public string // what a person's browser opens
+	at     time.Time
 }
 
 // New creates a server.
@@ -268,23 +269,34 @@ func (s *Server) registerWithCore(ctx context.Context) error {
 // resolveSibling asks Core where a sibling app lives (cached a minute) so the
 // *_URL settings may stay empty on a box with Core.
 func (s *Server) resolveSibling(ctx context.Context, slug string) string {
+	return s.resolveApp(ctx, slug).url
+}
+
+// resolvePublic is the address of a sibling app a person's browser opens
+// (its public URL from Core; the inside address only when Core has none).
+func (s *Server) resolvePublic(ctx context.Context, slug string) string {
+	r := s.resolveApp(ctx, slug)
+	return firstNonEmpty(r.public, r.url)
+}
+
+func (s *Server) resolveApp(ctx context.Context, slug string) resolvedURL {
 	if !s.core.Configured() {
-		return ""
+		return resolvedURL{}
 	}
 	s.coreMu.Lock()
 	if r, ok := s.resolved[slug]; ok && time.Since(r.at) < time.Minute {
 		s.coreMu.Unlock()
-		return r.url
+		return r
 	}
 	s.coreMu.Unlock()
-	url := ""
+	r := resolvedURL{at: time.Now()}
 	if res, err := s.core.Resolve(ctx, slug); err == nil {
-		url = res.URL
+		r.url, r.public = res.URL, res.PublicURL
 	}
 	s.coreMu.Lock()
-	s.resolved[slug] = resolvedURL{url: url, at: time.Now()}
+	s.resolved[slug] = r
 	s.coreMu.Unlock()
-	return url
+	return r
 }
 
 // coreStatus summarises the Pocket Core link for the About page.
