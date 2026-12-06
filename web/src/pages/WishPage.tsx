@@ -102,13 +102,11 @@ export default function WishPage() {
               <div className="mt">
                 <PriceChart points={data.prices} target={w.target_price} currency={w.currency} />
               </div>
-              <div className="row wrap muted small mt-sm">
-                {w.track_price ? <span><Icon name="eye" size={12} /> Watching the price{w.checked_at ? ` · checked ${ago(w.checked_at)}` : ''}{settings?.price_check_hours ? ` · every ${settings.price_check_hours} h` : ''}</span>
+              <div className="row wrap muted small mt-sm price-status">
+                {w.track_price ? <span><Icon name="eye" size={13} />Watching the price{w.checked_at ? ` · checked ${ago(w.checked_at)}` : ''}{settings?.price_check_hours ? ` · every ${settings.price_check_hours} h` : ''}
+                  {w.lookout_watch_id && <span title="This shop refuses plain price checks or needs JavaScript; Pocket Lookout reads it with a browser">· read by Pocket Lookout{settings?.lookout_open_url && <> (<a href={`${settings.lookout_open_url}/watches/${w.lookout_watch_id}`} target="_blank" rel="noreferrer">open</a>)</>}</span>}
+                </span>
                   : <span>{w.url ? 'The price is not watched.' : 'Add a link to watch the price.'}</span>}
-                {w.check_error && <span className="bad" title={w.checked_at ? fmtDateTime(w.checked_at) : ''}>Last check: {w.check_error}</span>}
-                {w.lookout_watch_id && <span title="This shop refuses plain price checks or needs JavaScript; Pocket Lookout reads it with a browser">
-                  <Icon name="eye" size={12} /> Read by Pocket Lookout{settings?.lookout_open_url && <> · <a href={`${settings.lookout_open_url}/watches/${w.lookout_watch_id}`} target="_blank" rel="noreferrer">open</a></>}
-                </span>}
                 <span className="spacer" />
                 {w.url && w.lookout_watch_id && <button type="button" className="btn sm ghost" onClick={() => lookout(false)} disabled={checking} title="Stop the Lookout watch; Wishlist reads the shop page itself again">Read it here</button>}
                 {w.url && !w.lookout_watch_id && (!!w.check_error || !w.price) && settings?.lookout_mode !== 'off' && <button type="button" className="btn sm" onClick={() => lookout(true)} disabled={checking || !lookoutReady}
@@ -116,6 +114,7 @@ export default function WishPage() {
                 {w.url && <button type="button" className="btn sm" onClick={check} disabled={checking}>{checking ? <Spinner /> : <Icon name="refresh" size={14} />}Check now</button>}
                 {w.url && <button type="button" className="btn sm ghost" onClick={() => run(() => api.put(`${V1}/wishes/${w.id}`, { track_price: !w.track_price }), w.track_price ? 'No longer watched' : 'Watching the price')}>{w.track_price ? 'Stop watching' : 'Watch the price'}</button>}
               </div>
+              {w.check_error && <p className="bad small price-error" title={w.checked_at ? fmtDateTime(w.checked_at) : ''}><Icon name="alert" size={13} />Last check: {w.check_error}</p>}
             </Card>
           )}
 

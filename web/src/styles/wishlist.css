@@ -338,3 +338,9 @@ a.occ-row:hover b { color: var(--accent-ink); }
   .offer-actions { grid-column: 2 / -1; }
 }
 .sel-opt.is-disabled { opacity: .5; cursor: not-allowed; }
+
+/* price card: icon and words on one line, the last check's error on its own */
+.price-status > span { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.price-status > span > svg { flex-shrink: 0; }
+.price-error { display: flex; align-items: flex-start; gap: 6px; margin: 8px 0 0; line-height: 1.45; }
+.price-error > svg { flex-shrink: 0; margin-top: 2px; }
