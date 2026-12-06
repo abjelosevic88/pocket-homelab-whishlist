@@ -82,9 +82,17 @@ func (s *Server) lookoutRead(ctx context.Context, wi *store.Wish) (store.CheckRe
 		return store.CheckResult{Err: "Pocket Lookout: " + err.Error()}, true
 	}
 	price, cur, avail := pocket.ParsePriceText(body)
+	if price == "" {
+		// The price was picked by hand on the page in Lookout (a CSS selector
+		// instead of "@price"): the watch holds that part's text, "£333.00".
+		price, cur = product.PriceInText(body)
+	}
 	res := store.CheckResult{Availability: avail}
 	if price == "" {
 		res.Err = "Pocket Lookout has not found a price on the page yet"
+		if t := strings.TrimSpace(body); t != "" {
+			res.Err = fmt.Sprintf("Pocket Lookout reads “%s” there, with no price in it: pick the price on the page in Lookout", oneLine(t, 80))
+		}
 		return res, true
 	}
 	if cur == "" || !currency.Valid(cur) {

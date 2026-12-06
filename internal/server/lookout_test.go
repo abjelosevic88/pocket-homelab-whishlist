@@ -25,6 +25,7 @@ func TestPriceHandedToLookout(t *testing.T) {
 	var created []map[string]any
 	var deleted []string
 	price := "149.00"
+	picked := "" // the price picked by hand in Lookout: the watch then holds that part's text
 	lookout := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -46,6 +47,11 @@ func TestPriceHandedToLookout(t *testing.T) {
 			}
 			fmt.Fprint(w, `{"id":41,"status":"ok","source":"wishlist"}`)
 		case r.Method == "GET" && r.URL.Path == "/api/v1/watches/41/snapshot":
+			if picked != "" {
+				b, _ := json.Marshal(picked)
+				fmt.Fprintf(w, `{"snapshot":{"taken_at":"2026-11-01T10:00:00Z","body":%s}}`, b)
+				return
+			}
 			fmt.Fprintf(w, `{"snapshot":{"taken_at":"2026-11-01T10:00:00Z","body":"Price: %s EUR\nAvailability: sold out"}}`, price)
 		case r.Method == "POST" && r.URL.Path == "/api/v1/watches/41/check":
 			fmt.Fprint(w, `{"outcome":{"ok":true}}`)
@@ -82,7 +88,20 @@ func TestPriceHandedToLookout(t *testing.T) {
 	if len(created) != 1 {
 		t.Fatalf("a second watch was created")
 	}
+	// the price picked by hand on the page in Lookout (a CSS selector, not "@price")
+	picked = "\n 1.099,00\u00a0€ \n"
 	mu.Unlock()
+	got = a.ok(a.alice, "POST", fmt.Sprintf("/api/v1/wishes/%d/check", wid), nil)
+	if w := got["wish"].(map[string]any); num(w, "price") != 109900 || w["check_error"] != "" {
+		t.Fatalf("picked price: %v (error %v)", w, got["error"])
+	}
+	mu.Lock()
+	picked = "Add to basket"
+	mu.Unlock()
+	got = a.ok(a.alice, "POST", fmt.Sprintf("/api/v1/wishes/%d/check", wid), nil)
+	if e, _ := got["wish"].(map[string]any)["check_error"].(string); !strings.Contains(e, "Add to basket") {
+		t.Fatalf("picked text without a price: %v", got["wish"])
+	}
 	// Bob's settings have no Lookout: his blocked shop stays a plain error
 	bw := a.ok(a.bob, "POST", "/api/v1/wishes", map[string]any{"title": "Lamp", "url": shop.URL + "/lamp", "track_price": true})
 	bg := a.ok(a.bob, "POST", fmt.Sprintf("/api/v1/wishes/%d/check", num(bw, "id")), nil)
