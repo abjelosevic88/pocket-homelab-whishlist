@@ -171,3 +171,48 @@ func TestNewWishWithoutPriceGoesToLookout(t *testing.T) {
 		t.Fatalf("%d watches made", made)
 	}
 }
+
+// When Lookout's check fails (a robot check this time), Wishlist reads the
+// shop page itself, and the price stands without an error.
+func TestLookoutFailsWishlistReadsItself(t *testing.T) {
+	var mu sync.Mutex
+	blocked := true
+	shop := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if blocked {
+			http.Error(w, "robot check", http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, `<html><head><title>KVM</title></head><body><div id="corePrice_feature_div"><span class="a-offscreen">$115.99</span></div></body></html>`)
+	}))
+	t.Cleanup(shop.Close)
+	lookout := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == "POST" && r.URL.Path == "/api/v1/watches":
+			fmt.Fprint(w, `{"id":9,"status":"new"}`)
+		case r.Method == "GET" && r.URL.Path == "/api/v1/watches/9":
+			fmt.Fprint(w, `{"id":9,"status":"error","last_error":"the shop showed a robot check instead of the page this time"}`)
+		case r.Method == "POST" && r.URL.Path == "/api/v1/watches/9/check":
+			fmt.Fprint(w, `{"outcome":{"ok":false}}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(lookout.Close)
+
+	a := newApp(t, nil)
+	a.ok(a.alice, "PUT", "/api/v1/settings", map[string]any{"lookout_mode": "direct", "lookout_url": lookout.URL, "lookout_token": "plk_test"})
+	wi := a.ok(a.alice, "POST", "/api/v1/wishes", map[string]any{"title": "KVM", "url": shop.URL + "/dp/9", "track_price": true})
+	a.s.WaitChecks()
+	mu.Lock()
+	blocked = false
+	mu.Unlock()
+	got := a.ok(a.alice, "POST", fmt.Sprintf("/api/v1/wishes/%d/check", num(wi, "id")), nil)
+	w := got["wish"].(map[string]any)
+	if num(w, "lookout_watch_id") != 9 || num(w, "price") != 11599 || w["check_error"] != "" {
+		t.Fatalf("Lookout failed, own read: %v (error %v)", w, got["error"])
+	}
+}

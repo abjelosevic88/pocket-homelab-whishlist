@@ -432,8 +432,32 @@ func (s *Server) sendReminder(ctx context.Context, uid int64, st store.Settings,
 // no price without JavaScript, hands the page to Lookout (Settings).
 func (s *Server) readPrice(ctx context.Context, wi *store.Wish, st store.Settings) store.CheckResult {
 	if res, ok := s.lookoutRead(ctx, wi); ok {
+		if res.Err != "" {
+			// Lookout could not read it this time (a robot check, Lookout away…):
+			// the shop page may still say it to Wishlist itself
+			if own := s.readOwn(ctx, wi); own.Err == "" && own.Price > 0 {
+				return own
+			}
+		}
 		return res
 	}
+	res := s.readOwn(ctx, wi)
+	if st.LookoutAuto && handOver(res) {
+		id, err := s.lookoutTakeOver(ctx, wi, st)
+		switch {
+		case err != nil:
+			s.log.Warn("pocket lookout: hand over", "wish", wi.ID, "err", err)
+		case id != nil:
+			if r2, ok := s.lookoutRead(ctx, wi); ok {
+				return r2
+			}
+		}
+	}
+	return res
+}
+
+// readOwn reads a wish's price from the shop page itself.
+func (s *Server) readOwn(ctx context.Context, wi *store.Wish) store.CheckResult {
 	pctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	p, err := s.fetch.Fetch(pctx, wi.URL)
 	cancel()
@@ -454,17 +478,6 @@ func (s *Server) readPrice(ctx context.Context, wi *store.Wish, st store.Setting
 	if p != nil && p.Image != "" && wi.ImageURL == "" && wi.PhotoPath == "" {
 		s.fetchPhoto(ctx, wi.UserID, wi.ID, p.Image)
 		wi.ImageURL = p.Image
-	}
-	if st.LookoutAuto && handOver(res) {
-		id, err := s.lookoutTakeOver(ctx, wi, st)
-		switch {
-		case err != nil:
-			s.log.Warn("pocket lookout: hand over", "wish", wi.ID, "err", err)
-		case id != nil:
-			if r2, ok := s.lookoutRead(ctx, wi); ok {
-				return r2
-			}
-		}
 	}
 	return res
 }
