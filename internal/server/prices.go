@@ -172,9 +172,25 @@ func (s *Server) handleCheckNow(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err, "check")
 		return
 	}
+	if now, err := s.store.GetWish(ctx, wi.UserID, wi.ID); err == nil && now.ImageURL == "" && now.PhotoPath == "" {
+		s.fillPicture(ctx, now) // a wish added while the shop showed no picture gets it now
+	}
 	got, _ := s.ownerWish(ctx, wi.ID)
 	prices, _ := s.store.PriceHistory(ctx, wi.ID)
 	writeJSON(w, http.StatusOK, map[string]any{"wish": got, "prices": prices, "error": res.Err})
+}
+
+// fillPicture reads the shop page for a wish that has no picture yet.
+func (s *Server) fillPicture(ctx context.Context, wi *store.Wish) {
+	if wi.URL == "" {
+		return
+	}
+	pctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	p, _ := s.fetch.Fetch(pctx, wi.URL)
+	cancel()
+	if p != nil && p.Image != "" {
+		s.fetchPhoto(ctx, wi.UserID, wi.ID, p.Image)
+	}
 }
 
 // handleRunChecks runs a sweep now (Settings → Price checks → Check all now).
@@ -434,6 +450,10 @@ func (s *Server) readPrice(ctx context.Context, wi *store.Wish, st store.Setting
 	}
 	if res.Err == "" && res.Price <= 0 {
 		res.Err = "no price on the page any more"
+	}
+	if p != nil && p.Image != "" && wi.ImageURL == "" && wi.PhotoPath == "" {
+		s.fetchPhoto(ctx, wi.UserID, wi.ID, p.Image)
+		wi.ImageURL = p.Image
 	}
 	if st.LookoutAuto && handOver(res) {
 		id, err := s.lookoutTakeOver(ctx, wi, st)

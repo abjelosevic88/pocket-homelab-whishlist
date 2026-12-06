@@ -239,6 +239,9 @@ func Parse(page, pageURL string) *Product {
 		p.Title = firstOf(meta["og:title"], meta["twitter:title"], meta["name"])
 	}
 	if p.Title == "" {
+		p.Title = shopTitle(page)
+	}
+	if p.Title == "" {
 		if m := reTitle.FindStringSubmatch(page); m != nil {
 			p.Title = clean(m[1])
 		}
@@ -247,7 +250,7 @@ func Parse(page, pageURL string) *Product {
 		p.Description = firstOf(meta["og:description"], meta["description"], meta["twitter:description"])
 	}
 	if p.Image == "" {
-		p.Image = firstOf(meta["og:image:secure_url"], meta["og:image"], meta["twitter:image"], meta["twitter:image:src"], meta["image"])
+		p.Image = firstOf(meta["og:image:secure_url"], meta["og:image"], meta["twitter:image"], meta["twitter:image:src"], meta["image"], shopImage(page))
 	}
 	if s := meta["og:site_name"]; s != "" {
 		p.Store = s
@@ -263,6 +266,17 @@ func Parse(page, pageURL string) *Product {
 	}
 	if p.Availability == "" {
 		p.Availability = availability(firstOf(meta["product:availability"], meta["og:availability"], meta["itemprop:availability"]))
+	}
+	if p.Price == "" {
+		if pr, cur := shopPrice(page); pr != "" {
+			p.Price = pr
+			if p.Currency == "" {
+				p.Currency = cur
+			}
+		}
+	}
+	if p.Availability == "" && p.Price != "" {
+		p.Availability = shopStock(page)
 	}
 	p.Title = clean(p.Title)
 	p.Description = clean(p.Description)
