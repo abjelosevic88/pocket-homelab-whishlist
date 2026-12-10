@@ -421,7 +421,7 @@ export function AIStatusLine({ st }: { st: AIStatus | null }) {
 /** Pocket AI helps what Wishlist does by itself ("keep hunting") only on the
  *  person's Anthropic API key. */
 export function needsAIKey(st: AIStatus | null) { return !!st && st.provider === 'pocket' && st.api_key === false }
-export const keepHuntingKeyText = (days: number) => `Hunting again every ${days} days happens by itself, so it needs an Anthropic API key in Pocket AI.`
+export const keepHuntingKeyText = (days: number, short = false) => `Hunting again every ${days} days happens by itself, so it needs ${short ? 'an AI API key' : 'an API key (Anthropic, OpenAI or Google)'} in Pocket AI.`
 
 /** A short note next to "keep hunting", with the way to set up a key. */
 export function AIKeyNote({ st }: { st: AIStatus | null }) {

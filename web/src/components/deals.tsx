@@ -33,7 +33,7 @@ export function DealsCard({ w, onChanged }: { w: Wish; onChanged: () => void }) 
   const act = async (fn: () => Promise<unknown>, msg: string) => { try { await fn(); toast(msg); load(); onChanged() } catch (e) { toast((e as Error).message, 'err') } }
   const keep = async (auto: boolean) => {
     await act(() => api.post(`${V1}/wishes/${w.id}/hunt`, { auto }), auto ? 'Hunting again, and every week from now on' : 'Hunting again')
-    if (auto && needsAIKey(ai)) toast(keepHuntingKeyText(settings?.hunt_every_days || 7), 'ok', ai?.setup_url ? { label: 'Set it up', run: () => { window.open(ai.setup_url, '_blank', 'noopener') } } : undefined)
+    if (auto && needsAIKey(ai)) toast(keepHuntingKeyText(settings?.hunt_every_days || 7, true), 'ok', ai?.setup_url ? { label: 'Set it up', run: () => { window.open(ai.setup_url, '_blank', 'noopener') } } : undefined)
   }
   const never = !w.hunt_status && !w.hunt_at
   if (never && w.status !== 'wanted') return null
