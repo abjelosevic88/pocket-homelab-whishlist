@@ -418,6 +418,20 @@ export function AIStatusLine({ st }: { st: AIStatus | null }) {
   )
 }
 
+/** Pocket AI helps what Wishlist does by itself ("keep hunting") only on the
+ *  person's Anthropic API key. */
+export function needsAIKey(st: AIStatus | null) { return !!st && st.provider === 'pocket' && st.api_key === false }
+export const keepHuntingKeyText = (days: number) => `Hunting again every ${days} days happens by itself, so it needs an Anthropic API key in Pocket AI.`
+
+/** A short note next to "keep hunting", with the way to set up a key. */
+export function AIKeyNote({ st }: { st: AIStatus | null }) {
+  const { settings } = useApp()
+  if (!needsAIKey(st)) return null
+  return (
+    <div className="callout info"><Icon name="info" size={15} /><div>{keepHuntingKeyText(settings?.hunt_every_days || 7)}{st?.setup_url && <> <a href={st.setup_url} target="_blank" rel="noreferrer">Set it up →</a></>}</div></div>
+  )
+}
+
 export function HuntModal({ wish, lists, listId, onClose, onStarted }: { wish?: Wish; lists: List[]; listId?: number; onClose: () => void; onStarted: (w: Wish) => void }) {
   const { settings } = useApp()
   const { toast } = useToast()
@@ -452,6 +466,7 @@ export function HuntModal({ wish, lists, listId, onClose, onStarted }: { wish?: 
         </div>
         {!wish && <Field label="Save to">{listOpts.length ? <Select value={String(f.list_id || '')} onChange={v => set('list_id', Number(v))} options={listOpts} /> : <input disabled value="My wishlist (made for you)" />}</Field>}
         <label className="check-row"><Switch checked={f.auto} onChange={v => set('auto', v)} label="Keep hunting" /><span>Keep hunting every {settings?.hunt_every_days || 7} days and tell me when it gets cheaper</span></label>
+        {f.auto && <AIKeyNote st={ai} />}
         <p className="muted small">Searches shops {settings?.deal_markets ? <>in <b>{settings.deal_markets}</b>{settings.deal_abroad ? ' and abroad when they deliver there' : ''}</> : 'everywhere'} (<Link to="/settings/deals">change</Link>), reads every shop page it finds and keeps only offers for exactly this item, cheapest first in {settings?.home_currency}{settings?.deliver_to ? <>, checking each shop delivers to <b>{settings.deliver_to_name}</b></> : ''}.</p>
         <AIStatusLine st={ai} />
         <div className="form-actions"><span className="spacer" /><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy || !f.query.trim() || ai?.search === false}><Icon name="sparkles" size={15} />{wish ? 'Hunt again' : 'Find it'}</button></div>

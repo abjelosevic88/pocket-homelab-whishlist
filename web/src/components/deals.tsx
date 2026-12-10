@@ -7,7 +7,7 @@ import { AVAIL, MATCH, type Offer, type Wish } from '../lib/types'
 import { Card, Spinner, useToast } from './ui'
 import { Icon } from './icons'
 import { useMoney } from './wish'
-import { HuntModal } from './forms'
+import { AIKeyNote, HuntModal, keepHuntingKeyText, needsAIKey, useAIStatus } from './forms'
 import { useLists } from './Layout'
 import { useApp } from '../lib/app-context'
 
@@ -19,6 +19,7 @@ export function DealsCard({ w, onChanged }: { w: Wish; onChanged: () => void }) 
   const [home, setHome] = useState('')
   const [hunt, setHunt] = useState(false)
   const { settings } = useApp()
+  const ai = useAIStatus()
   const deliverTo = settings?.deliver_to || ''
   const running = w.hunt_status === 'running'
   const load = () => api.get<{ offers: Offer[]; home_currency: string }>(`${V1}/wishes/${w.id}/offers`).then(r => { setOffers(r.offers); setHome(r.home_currency) }).catch(() => setOffers([]))
@@ -30,7 +31,10 @@ export function DealsCard({ w, onChanged }: { w: Wish; onChanged: () => void }) 
     return () => clearInterval(t)
   }, [running, onChanged])
   const act = async (fn: () => Promise<unknown>, msg: string) => { try { await fn(); toast(msg); load(); onChanged() } catch (e) { toast((e as Error).message, 'err') } }
-  const keep = (auto: boolean) => act(() => api.post(`${V1}/wishes/${w.id}/hunt`, { auto }), auto ? 'Hunting again, and every week from now on' : 'Hunting again')
+  const keep = async (auto: boolean) => {
+    await act(() => api.post(`${V1}/wishes/${w.id}/hunt`, { auto }), auto ? 'Hunting again, and every week from now on' : 'Hunting again')
+    if (auto && needsAIKey(ai)) toast(keepHuntingKeyText(settings?.hunt_every_days || 7), 'ok', ai?.setup_url ? { label: 'Set it up', run: () => { window.open(ai.setup_url, '_blank', 'noopener') } } : undefined)
+  }
   const never = !w.hunt_status && !w.hunt_at
   if (never && w.status !== 'wanted') return null
   return (
@@ -44,6 +48,7 @@ export function DealsCard({ w, onChanged }: { w: Wish; onChanged: () => void }) 
           {w.hunt_ai ? `Checked by ${w.hunt_ai === 'pocket' ? 'Pocket AI' : 'your OpenAI key'}` : 'Matched by keywords'} · {ago(w.hunt_at)}
           {w.hunt_auto ? ' · hunting again every week' : <> · <button type="button" className="link-btn" onClick={() => keep(true)}>keep hunting weekly</button></>}
         </p>}
+        {!running && w.hunt_auto && w.status === 'wanted' && <AIKeyNote st={ai} />}
         {offers && offers.length > 0 && <div className="offers">{offers.map((o, i) => {
           const current = o.url === w.url
           return (

@@ -143,6 +143,14 @@ func (s *Store) FinishHunt(ctx context.Context, id int64, summary, errText, ai s
 	return err
 }
 
+// UndoStartHunt puts a hunt that did not run back as it was before
+// StartHunt (status and error), leaving its last run time alone so it stays due.
+func (s *Store) UndoStartHunt(ctx context.Context, id int64, status, errText string) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE wishes SET hunt_status = ?, hunt_step = '', hunt_error = ?, updated_at = ? WHERE id = ? AND hunt_status = 'running'`,
+		status, errText, Now(), id)
+	return err
+}
+
 // DueHunts lists wanted wishes set to keep hunting, longest ago first.
 func (s *Store) DueHunts(ctx context.Context, limit int) ([]Wish, error) {
 	return s.queryWishes(ctx, `WHERE w.hunt_auto = 1 AND w.status = 'wanted' AND w.hunt_status <> 'running' AND l.archived = 0 ORDER BY w.hunt_at, w.id LIMIT ?`, limit)

@@ -11,7 +11,7 @@ import { Select } from '../components/Select'
 import { CurrencySelect } from '../components/Money'
 import { ShortcutsSheet } from '../components/ShortcutsSheet'
 import { PocketModelSelect } from '../components/PocketModelSelect'
-import { AIStatusLine, useAIStatus } from '../components/forms'
+import { AIKeyNote, AIStatusLine, useAIStatus } from '../components/forms'
 
 type TabId = 'general' | 'deals' | 'notifications' | 'apps' | 'profile' | 'people' | 'tokens' | 'data' | 'about'
 
@@ -206,6 +206,7 @@ function Deals() {
         <SettingRow title="Countries you buy from" help="The AI searches in their languages." stack><input value={f.deal_markets} onChange={e => setF({ ...f, deal_markets: e.target.value })} placeholder="Bosnia and Herzegovina, Germany, Croatia" /></SettingRow>
         <SettingRow title="Shops abroad" help="Online shops in other countries that deliver to you."><Switch checked={f.deal_abroad} onChange={v => setF({ ...f, deal_abroad: v })} label="Include shops abroad that deliver" /></SettingRow>
         <SettingRow title="Keep hunting every" help="For wishes with “keep hunting” on; a clearly cheaper offer sends a push."><span className="row"><input type="number" min={1} max={60} value={f.hunt_every_days} onChange={e => setF({ ...f, hunt_every_days: Number(e.target.value) })} className="set-time" /><span className="muted small">days</span></span></SettingRow>
+        <AIKeyNote st={ai} />
       </Section>
       <Section title="Search engine" icon="search" sub={<>A <a href="https://docs.searxng.org" target="_blank" rel="noreferrer">SearXNG</a> instance with the JSON format switched on (<code>formats: [html, json]</code>). It asks several search engines at once and needs no API key.</>}>
         <SettingRow title="SearXNG address" help={f.search_default ? `Empty = the box default (${f.search_default}).` : 'Required for hunts.'} stack><input value={f.search_url} onChange={e => setF({ ...f, search_url: e.target.value })} placeholder={f.search_default || 'http://searxng:8080'} /></SettingRow>

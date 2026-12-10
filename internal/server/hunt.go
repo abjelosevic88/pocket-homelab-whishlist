@@ -207,21 +207,32 @@ Rules:
 - Leave out shops that cannot sell to the person under the rules above.`
 
 // runHunt does one hunt for a wish (the caller already marked it running).
-func (s *Server) runHunt(ctx context.Context, uid, wishID int64) {
+// auto: a "keep hunting" hunt nobody pressed, which Pocket AI helps only on
+// the person's Anthropic API key. When it refuses, the hunt is not finished
+// (nothing recorded, the schedule untouched) and the refusal, an
+// *core.APIKeyRequiredError, is returned for the caller to undo the start.
+func (s *Server) runHunt(ctx context.Context, uid, wishID int64, auto bool) error {
 	huntSlots <- struct{}{}
 	defer func() { <-huntSlots }()
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
-	summary, aiUsed, best, err := s.hunt(ctx, uid, wishID)
+	summary, aiUsed, best, err := s.hunt(ctx, uid, wishID, auto)
+	if _, ok := core.IsAPIKeyRequired(err); ok && auto {
+		return err
+	}
+	if auto && err == nil && aiUsed == "pocket" {
+		s.clearAIKeyNotice(ctx, uid)
+	}
 	msg := ""
 	if err != nil {
 		msg = err.Error()
 		s.log.Warn("deal hunt", "wish", wishID, "err", err)
 	}
 	_ = s.store.FinishHunt(context.Background(), wishID, summary, msg, aiUsed, best)
+	return err
 }
 
-func (s *Server) hunt(ctx context.Context, uid, wishID int64) (summary, aiUsed string, bestHome int64, err error) {
+func (s *Server) hunt(ctx context.Context, uid, wishID int64, auto bool) (summary, aiUsed string, bestHome int64, err error) {
 	w, err := s.store.GetWish(ctx, uid, wishID)
 	if err != nil {
 		return "", "", 0, err
@@ -232,6 +243,9 @@ func (s *Server) hunt(ctx context.Context, uid, wishID int64) (summary, aiUsed s
 		return "", "", 0, errors.New("no search engine: set the SearXNG address under Settings → Deal hunting")
 	}
 	cl, aiUsed, aiWhy := s.aiFor(ctx, uid, st)
+	if auto {
+		cl = cl.Background()
+	}
 	request := firstNonEmpty(w.HuntQuery, w.Title)
 
 	// 1. plan
@@ -240,6 +254,9 @@ func (s *Server) hunt(ctx context.Context, uid, wishID int64) (summary, aiUsed s
 	if cl != nil {
 		var p huntPlan
 		if e := aiJSON(ctx, cl, planSystem, huntBrief(w, st)+"\n"+planPrompt, &p); e != nil {
+			if _, ok := core.IsAPIKeyRequired(e); ok && auto {
+				return "", "", 0, e
+			}
 			s.log.Warn("deal hunt: plan", "wish", w.ID, "err", e)
 			aiWhy = "the AI did not answer (" + oneLine(e.Error(), 120) + ")"
 			cl, aiUsed = nil, ""
@@ -282,6 +299,9 @@ func (s *Server) hunt(ctx context.Context, uid, wishID int64) (summary, aiUsed s
 	var offers []store.Offer
 	if cl != nil {
 		offers, summary, err = s.judge(ctx, cl, w, st, plan, cands)
+		if _, ok := core.IsAPIKeyRequired(err); ok && auto {
+			return "", "", 0, err
+		}
 		if err != nil {
 			s.log.Warn("deal hunt: judge", "wish", w.ID, "err", err)
 			aiWhy = "the AI did not answer (" + oneLine(err.Error(), 120) + ")"
@@ -827,16 +847,24 @@ func (s *Server) maybeBetterDeal(ctx context.Context, w *store.Wish, st store.Se
 	}
 }
 
-// autoHunts runs the "keep hunting" wishes whose interval has passed.
+// autoHunts runs the "keep hunting" wishes whose interval has passed. They
+// run by themselves, so Pocket AI helps them only on the person's Anthropic
+// API key: without one a hunt ends quietly, stays due (it did not run), a
+// notice is kept for Settings, and that person's other hunts wait for the
+// next round.
 func (s *Server) autoHunts(ctx context.Context) {
-	due, err := s.store.DueHunts(ctx, 20)
+	due, err := s.store.DueHunts(ctx, 100)
 	if err != nil {
 		return
 	}
 	n := 0
+	noKey := map[int64]bool{}
 	for _, w := range due {
 		if n >= s.cfg.HuntsPerRun || ctx.Err() != nil {
 			return
+		}
+		if noKey[w.UserID] {
+			continue
 		}
 		st, _ := s.store.GetSettings(ctx, w.UserID)
 		every := time.Duration(max(st.HuntEveryDays, 1)) * 24 * time.Hour
@@ -846,7 +874,12 @@ func (s *Server) autoHunts(ctx context.Context) {
 			}
 		}
 		if ok, _ := s.store.StartHunt(ctx, w.ID); ok {
-			s.runHunt(ctx, w.UserID, w.ID)
+			if e, need := core.IsAPIKeyRequired(s.runHunt(ctx, w.UserID, w.ID, true)); need {
+				_ = s.store.UndoStartHunt(context.Background(), w.ID, w.HuntStatus, w.HuntError)
+				s.noteAIKeyNeeded(ctx, w.UserID, e)
+				noKey[w.UserID] = true
+				continue
+			}
 			n++
 		}
 	}
@@ -957,7 +990,7 @@ func (s *Server) startHunt(w http.ResponseWriter, r *http.Request, wishID int64,
 		return
 	}
 	if ok {
-		go s.runHunt(context.Background(), uid, wi.ID)
+		go s.runHunt(context.Background(), uid, wi.ID, false)
 	}
 	got, err := s.ownerWish(ctx, wi.ID)
 	if err != nil {
@@ -1033,9 +1066,15 @@ func (s *Server) handleDismissOffer(w http.ResponseWriter, r *http.Request) {
 // handleAIStatus tells Settings and the hunt dialog which AI would judge.
 func (s *Server) handleAIStatus(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	st, _ := s.store.GetSettings(ctx, actorID(ctx))
-	cl, used, why := s.aiFor(ctx, actorID(ctx), st)
-	writeJSON(w, http.StatusOK, map[string]any{"ready": cl != nil, "provider": used, "detail": why, "search": s.searchFor(st).Configured()})
+	uid := actorID(ctx)
+	st, _ := s.store.GetSettings(ctx, uid)
+	cl, used, why := s.aiFor(ctx, uid, st)
+	out := map[string]any{"ready": cl != nil, "provider": used, "detail": why, "search": s.searchFor(st).Configured(), "api_key": true, "setup_url": ""}
+	if cl != nil && used == "pocket" {
+		need, setup := s.aiKeyNeeded(ctx, uid, cl)
+		out["api_key"], out["setup_url"] = !need, setup
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // handleAIModels lists the person's Pocket AI models (Settings).

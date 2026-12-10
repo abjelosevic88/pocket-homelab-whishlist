@@ -62,7 +62,7 @@ export interface Offer {
   ships: 'yes' | 'no' | 'unknown'; ship_note: string; ship_cost: number; ship_currency: string
 }
 export interface Country { code: string; name: string }
-export interface AIStatus { ready: boolean; provider: '' | 'pocket' | 'openai'; detail: string; search: boolean }
+export interface AIStatus { ready: boolean; provider: '' | 'pocket' | 'openai'; detail: string; search: boolean; api_key?: boolean; setup_url?: string }
 export const MATCH: Record<string, string> = { exact: 'Exact match', variant: 'Variant', used: 'Used', comparison: 'Price comparison', unknown: 'Matched by name' }
 
 export interface PricePoint { at: string; price: number; currency: string; source: string }
